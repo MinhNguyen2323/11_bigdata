@@ -1,257 +1,141 @@
-# Phát hiện Gian lận Giao dịch Thương mại Điện tử trên Nền tảng Big Data với Apache Hadoop và Spark
+# Phát hiện gian lận giao dịch thương mại điện tử với Big Data
 
-## 1. Giới thiệu dự án
+**Hadoop HDFS · Spark SQL · Machine Learning · Kafka · Spark Structured Streaming**
 
-Đây là đồ án môn **Big Data với mục tiêu xây dựng một pipeline xử lý dữ liệu lớn phục vụ bài toán ****phát hiện gian lận trong giao dịch thương mại điện tử**. Dự án sử dụng **Apache Hadoop HDFS** để lưu trữ dữ liệu phân tán, **Apache Spark** để xử lý và phân tích dữ liệu, **Spark SQL** để khai thác thông tin, và **Spark MLlib** để xây dựng mô hình học máy phân tán.
+Đồ án nhóm môn Big Data xây dựng quy trình phân tích giao dịch từ lưu trữ, truy vấn nghiệp vụ đến phát hiện gian lận và mô phỏng cảnh báo theo micro-batch. Phiên bản V2 cải thiện quy trình thực nghiệm ML và sử dụng chung một bộ biến đổi đặc trưng, model và ngưỡng cho batch/streaming.
 
-Bài toán được đặt trong bối cảnh các nền tảng thương mại điện tử cần phát hiện sớm những giao dịch có khả năng gian lận nhằm giảm thiểu tổn thất tài chính, hỗ trợ kiểm soát rủi ro và nâng cao hiệu quả vận hành.
+| Dữ liệu | Kết quả ML V2 | Streaming |
+|---|---|---|
+| 300.000 giao dịch tổng hợp; 14.994 fraud (4,998%) | AP **0.3275**; ROC-AUC **0.7575** trên test theo thời gian | Demo Kafka/Spark V1 đã ghi nhận; replay V2 offline 30 giao dịch đã kiểm tra |
 
-## 2. Thành viên nhóm
+[Báo cáo cập nhật V2](docs/Big%20Data%20-%20V2.docx) · [Báo cáo học phần gốc](docs/Big%20Data.docx) · [Kết quả test V2](results/test_metrics.json)
 
-* Tăng Gia Hoàng
-* Nguyễn Lợi Thanh Dũng
-* Nguyễn Đỗ Nhật Minh
-* Trần Huỳnh Huy Thông
+> V2 là bản cải tiến sau đồ án. Báo cáo V1 giữ lại như hồ sơ học phần; số liệu ML và các ước lượng kinh doanh V1 không còn là kết quả hiện hành. V2 ML đã chạy thực tế bằng scikit-learn local; tích hợp Kafka/Spark V2 chưa được chạy lại.
 
-## 3. Mục tiêu thực hiện
+## 1. Kiến trúc hệ thống
 
-Dự án tập trung vào các mục tiêu chính:
-
-* Lưu trữ bộ dữ liệu giao dịch thương mại điện tử trên **Hadoop Distributed File System - HDFS**.
-* Kết nối **Apache Spark** với HDFS để đọc và xử lý dữ liệu trực tiếp từ hệ thống lưu trữ phân tán.
-* Thực hiện phân tích dữ liệu khám phá - **Exploratory Data Analysis (EDA)**.
-* Xây dựng các truy vấn phân tích nâng cao bằng **Spark SQL**.
-* Xây dựng pipeline học máy phân tán bằng **Spark MLlib**.
-* Đánh giá mô hình phát hiện gian lận bằng các chỉ số phù hợp với bài toán dữ liệu mất cân bằng.
-* Đề xuất mở rộng ứng dụng Big Data thông qua streaming và tối ưu hóa hiệu năng xử lý phân tán.
-
-## 4. Bộ dữ liệu
-
-Dự án sử dụng bộ dữ liệu giao dịch thương mại điện tử có nhãn gian lận.
-
-| Thuộc tính       | Mô tả                                                     |
-| ---------------- | --------------------------------------------------------- |
-| Tên dữ liệu      | Fraudulent E-Commerce Transactions                        |
-| Nguồn dữ liệu    | Kaggle                                                    |
-| Tên file dữ liệu | `fraud_300k_raw_temporal.csv`                             |
-| Bài toán         | Phân loại giao dịch gian lận                              |
-| Cột nhãn         | `Is Fraudulent`                                           |
-| Đường dẫn HDFS   | `hdfs://localhost:9000/final/fraud_300k_raw_temporal.csv` |
-
-Một số nhóm thuộc tính chính trong dữ liệu:
-
-* Thông tin giao dịch: mã giao dịch, số tiền giao dịch, ngày giao dịch, giờ giao dịch.
-* Thông tin khách hàng: mã khách hàng, độ tuổi, vị trí, tuổi tài khoản.
-* Thông tin sản phẩm: danh mục sản phẩm, số lượng.
-* Thông tin thanh toán và thiết bị: phương thức thanh toán, thiết bị sử dụng.
-* Thông tin địa chỉ và mạng: IP Address, Shipping Address, Billing Address.
-* Nhãn phân loại: giao dịch gian lận hoặc không gian lận.
-
-## 5. Công nghệ sử dụng
-
-| Thành phần            | Công nghệ                                        |
-| --------------------- | ------------------------------------------------ |
-| Ngôn ngữ lập trình    | Python                                           |
-| Lưu trữ phân tán      | Apache Hadoop HDFS                               |
-| Xử lý dữ liệu lớn     | Apache Spark                                     |
-| Truy vấn dữ liệu      | Spark SQL                                        |
-| Học máy phân tán      | Spark MLlib                                      |
-| Môi trường phát triển | Jupyter Notebook                                 |
-| Thư viện hỗ trợ       | PySpark, Pandas, NumPy, Matplotlib, Scikit-learn |
-
-## 6. Cấu trúc thư mục
-
-```text
-11_bigdata/
-├── data/
-│   └── README hoặc dữ liệu mẫu nếu có
-├── docs/
-│   └── tài liệu báo cáo, hình ảnh minh chứng, slide nếu có
-├── src/
-│   ├── chapter2_eda.ipynb
-│   ├── chapter4_spark_sql.ipynb
-│   ├── chapter5_mllib.ipynb
-│   └── chapter6_streaming_prepare.ipynb
-├── .gitignore
-└── README.md
+```mermaid
+flowchart LR
+    A[CSV giao dịch] --> B[Hadoop HDFS]
+    B --> C[Spark SQL - phân tích batch]
+    B --> D[Huấn luyện ML local]
+    A --> D
+    D --> E[Pipeline joblib + threshold]
+    F[Python Producer] --> G[Kafka topic]
+    G --> H[Spark Structured Streaming]
+    H --> I[foreachBatch - shared preprocessing]
+    E --> I
+    I --> J[Fraud score và nhãn cảnh báo]
 ```
 
-## 7. Mô tả các notebook chính
+HDFS và Spark SQL là nền tảng lưu trữ, phân tích của đồ án gốc. V2 dùng Pandas/scikit-learn trên 300.000 dòng để tái lập nhanh; Spark đọc HDFS tùy chọn. Luồng streaming mới sử dụng `foreachBatch` để chấm điểm tại driver, với giới hạn 1.000 offsets/micro-batch. Đây **không phải** benchmark ML phân tán hay hệ thống production.
 
-| File                               | Nội dung                                                                                                                                        |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chapter2_eda.ipynb`               | Khám phá dữ liệu, kiểm tra kích thước dữ liệu, kiểu dữ liệu, missing values, phân phối nhãn và các đặc trưng quan trọng.                        |
-| `chapter4_spark_sql.ipynb`         | Thực hiện các truy vấn phân tích nâng cao bằng Spark SQL, bao gồm aggregation, group by, window function, subquery và phân tích theo thời gian. |
-| `chapter5_mllib.ipynb`             | Xây dựng pipeline học máy phân tán bằng Spark MLlib, tiền xử lý dữ liệu, huấn luyện mô hình và đánh giá kết quả.                                |
-| `chapter6_streaming_prepare.ipynb` | Chuẩn bị phần mở rộng streaming và/hoặc mô phỏng hướng ứng dụng xử lý dữ liệu giao dịch gần thời gian thực.                                     |
+## 2. Dữ liệu và phân tích nghiệp vụ
 
-## 8. Quy trình xử lý dữ liệu
+- Dataset tổng hợp, 16 cột, từ 29/01/2024 đến 17/02/2024. Mỗi giao dịch có nhãn `Is Fraudulent`, số tiền, thời gian, phương thức thanh toán, loại sản phẩm, thiết bị và tuổi tài khoản.
+- 300.000 Transaction ID riêng biệt; tỷ lệ lớp dương 4,998%. Dữ liệu không kèm trong gói cập nhật.
+- Chapter 2: EDA, phân phối nhãn và các tín hiệu rủi ro.
+- Chapter 4: Spark SQL phân tích fraud rate theo thời gian, thanh toán, địa chỉ, danh mục, giao dịch bất thường và moving average.
+- 1,92% bản ghi có `Transaction Hour` không khớp giờ của timestamp; V2 dùng timestamp làm nguồn chuẩn. Đây là lựa chọn nhất quán, không khẳng định trường giờ gốc bị sai trong mọi trường hợp.
 
-Pipeline tổng quát của dự án:
+## 3. Machine Learning V2: đánh giá theo thời gian
 
-```text
-Raw CSV Dataset
-        |
-        v
-Upload to Hadoop HDFS
-        |
-        v
-Read data from HDFS using Apache Spark
-        |
-        v
-EDA and Data Cleaning
-        |
-        v
-Spark SQL Analytics
-        |
-        v
-Spark MLlib Preprocessing Pipeline
-        |
-        v
-Model Training and Evaluation
-        |
-        v
-Business Interpretation and Big Data Extension
+| Tập | Số dòng | Fraud | Khoảng thời gian (2024) |
+|---|---:|---:|---|
+| Train | 210.000 | 10.508 | 29/01 – 11/02 |
+| Validation | 45.000 | 2.231 | 11/02 – 14/02 |
+| Test | 45.000 | 2.255 | 14/02 – 17/02 |
+
+Ranh giới timestamp chính xác có trong [splits.csv](results/splits.csv); không có timestamp trùng giữa hai tập kề nhau.
+
+1. Đặc trưng giao dịch: log số tiền, số lượng, tuổi tài khoản, tuổi khách hàng, khung giờ, độ khớp địa chỉ, tương tác giữa số tiền/thời gian/tài khoản mới, OHE cho biến phân loại.
+2. Không dùng ID, nhãn, thông tin định danh thô hay Target Encoding làm feature. Tuổi không hợp lệ được coi là thiếu; median imputation, scaling, OHE và class weights chỉ fit trên Train.
+3. Huấn luyện Logistic Regression, Random Forest và Histogram Gradient Boosting.
+4. Chọn model theo Average Precision (AP) trên Validation; chọn threshold tối đa F2 trên Validation. Không dùng Test để chọn model hay threshold.
+5. Test chỉ đánh giá model đã chọn. AP là Average Precision, không phải tích phân PR-AUC theo hình thang.
+
+### So sánh mô hình (Validation)
+
+| Mô hình | AP | ROC-AUC | F2 tại threshold validation |
+|---|---:|---:|---:|
+| Histogram Gradient Boosting | 0.3228 | 0.7551 | 0.4187 |
+| Random Forest | 0.2999 | 0.7526 | 0.4196 |
+| Logistic Regression | 0.2660 | 0.7525 | 0.4209 |
+
+### Kết quả cuối (Test theo thời gian)
+
+| Metric | Histogram Gradient Boosting |
+|---|---:|
+| Average Precision | **0.3275** |
+| Random-ranking AP baseline | 0.0501 |
+| ROC-AUC | 0.7575 |
+| F2 | 0.4177 |
+| Precision | 0.2294 |
+| Recall | 0.5255 |
+| Threshold khóa từ Validation | 0.675286 |
+
+![Precision Recall curve V2](assets/test_pr_curve.png)
+
+| Thực tế / dự đoán | Non-fraud | Fraud |
+|---|---:|---:|
+| Non-fraud | 38,764 | 3,981 |
+| Fraud | 1,070 | 1,185 |
+
+AP cao hơn baseline khoảng 6,54 lần. Tuy nhiên, 3.981 cảnh báo giả trên 42.745 giao dịch hợp lệ (FPR 9,31%) cho thấy chi phí vận hành cần được đánh giá. Cảnh báo không đồng nghĩa ngăn chặn thiệt hại. Score của model dùng class weighting chưa được calibration; không diễn giải là xác suất gian lận thực tế.
+
+## 4. Fraud Detection Streaming
+
+Mục tiêu là mô phỏng cách một hệ thống nhận giao dịch qua Kafka, phân tích theo micro-batch và xuất tín hiệu để Risk Operations xem xét.
+
+**Minh chứng đồ án gốc (V1):** Kafka producer đã gửi 30 giao dịch chọn lọc; Spark Structured Streaming đã xuất dự đoán theo batch với GBT/Spark MLlib. Hình trích báo cáo gốc, không phải kết quả V2.
+
+![Minh chứng streaming V1](assets/legacy_streaming_output.png)
+
+**V2:** code producer/consumer đã được cập nhật để dùng chung `fraud_features.py`, `fraud_pipeline.joblib` và `config.json`. Replay offline 30 giao dịch liên tiếp đầu tập test (đã thay ID và địa chỉ bằng giá trị demo giữ nguyên trạng thái khớp) cho kết quả trùng với batch inference. File [offline_replay.csv](results/offline_replay.csv) chứa kết quả thật. Chưa chạy lại Kafka broker/Spark connector cho V2; không có số liệu latency/throughput V2.
+
+## 5. Cấu trúc và cách chạy
+
+| File | Vai trò |
+|---|---|
+| src/chapter2_eda.ipynb, src/chapter4_spark_sql.ipynb | Giữ nguyên từ đồ án |
+| src/chapter5_mllib.ipynb | Notebook điều phối ML V2 (tên file giữ để tương thích) |
+| src/train_fraud.py, src/fraud_features.py | Huấn luyện và preprocessing dùng chung |
+| src/chapter6_streaming_prepare.ipynb | Offline replay và hướng dẫn streaming |
+| src/produce_fraud.py, src/stream_fraud.py | Producer và consumer V2 |
+| models/ | Model joblib và cấu hình ngưỡng |
+| results/, assets/ | Kết quả thực nghiệm và hình minh họa |
+| docs/Big Data - V2.docx | Báo cáo kết quả cập nhật |
+
+### ML local (đã chạy)
+
+Môi trường thực nghiệm: Python 3.13.5, scikit-learn 1.8.0.
+
+```bash
+pip install -r requirements.txt
+python src/train_fraud.py --data data/fraud_300k_raw_temporal.csv
 ```
 
-Các bước chính bao gồm:
+Đặt CSV gốc trong thư mục `data/` hoặc truyền đường dẫn bất kỳ. Nếu HDFS đã hoạt động, có thể truyền `--data hdfs://localhost:9000/final/fraud_300k_raw_temporal.csv` sau khi cài PySpark tương thích. Notebook chương 5 gọi cùng script; không cần chạy lại nếu chỉ đọc kết quả đã lưu.
 
-1. Đọc dữ liệu giao dịch từ HDFS bằng Spark.
-2. Kiểm tra schema, số dòng, số cột và chất lượng dữ liệu.
-3. Xử lý missing values và các vấn đề định dạng dữ liệu.
-4. Phân tích phân phối dữ liệu, đặc biệt là phân phối nhãn gian lận.
-5. Thực hiện các truy vấn Spark SQL để khai thác insight từ dữ liệu.
-6. Xây dựng pipeline tiền xử lý với Spark MLlib.
-7. Huấn luyện mô hình phân loại giao dịch gian lận.
-8. Đánh giá mô hình bằng các chỉ số phù hợp với dữ liệu mất cân bằng.
-9. Đề xuất hướng mở rộng Big Data trong thực tế.
+### Kafka / Spark V2 (hướng dẫn triển khai, chưa kiểm chứng tích hợp)
 
-## 9. Spark SQL Analytics
+Cài thêm `requirements-streaming.txt` nếu chưa có Spark/Kafka client. Khởi động Kafka broker, tạo topic `fraud-transactions-v2`, sau đó chạy consumer và producer trong hai terminal. Ví dụ với Spark 4.x (Scala 2.13), thay `SPARK_VERSION` bằng đúng phiên bản đang cài:
 
-Phần Spark SQL được sử dụng để phân tích sâu hành vi giao dịch và các yếu tố liên quan đến gian lận.
-
-Các hướng phân tích chính:
-
-* Tỷ lệ gian lận theo phương thức thanh toán.
-* Tỷ lệ gian lận theo danh mục sản phẩm.
-* Phân tích số tiền giao dịch trung bình giữa giao dịch gian lận và không gian lận.
-* Phân tích giao dịch theo khung giờ.
-* Phân tích gian lận theo độ tuổi khách hàng.
-* Phân tích theo tuổi tài khoản.
-* Phân tích xu hướng giao dịch theo thời gian.
-* Sử dụng window function để xếp hạng nhóm có rủi ro cao.
-* Sử dụng aggregation để tổng hợp số lượng và giá trị giao dịch.
-* Sử dụng subquery để lọc các nhóm giao dịch bất thường.
-
-## 10. Spark MLlib Pipeline
-
-Phần học máy được xây dựng bằng Spark MLlib nhằm đảm bảo quá trình tiền xử lý và huấn luyện có thể thực hiện trên môi trường dữ liệu lớn.
-
-Các bước chính trong pipeline:
-
-* Xử lý missing values.
-* Mã hóa biến phân loại bằng `StringIndexer`.
-* One-hot encoding với `OneHotEncoder`.
-* Kết hợp đặc trưng bằng `VectorAssembler`.
-* Chuẩn hóa hoặc biến đổi đặc trưng nếu cần.
-* Chia dữ liệu thành tập train/test.
-* Huấn luyện mô hình phân loại.
-* Đánh giá mô hình bằng Spark Evaluator.
-
-Bài toán được xác định là **binary classification**, trong đó:
-
-* `0`: giao dịch không gian lận.
-* `1`: giao dịch gian lận.
-
-## 11. Kết quả mô hình
-
-Do bài toán phát hiện gian lận thường có dữ liệu mất cân bằng, dự án không chỉ tập trung vào Accuracy mà ưu tiên các chỉ số phản ánh tốt khả năng phát hiện lớp gian lận như **Recall**, **Precision**, **F2-score**, **PR-AUC** và **ROC-AUC**.
-
-| Metric    | Kết quả |
-| --------- | ------- |
-| F2-score  | 0.5353  |
-| PR-AUC    | 0.5788  |
-| ROC-AUC   | 0.8457  |
-| Recall    | 0.6185  |
-| Precision | 0.3479  |
-
-Trong bài toán phát hiện gian lận, **F2-score** được xem là chỉ số quan trọng vì chỉ số này đặt trọng số cao hơn cho Recall. Điều này phù hợp với mục tiêu thực tế là giảm số lượng giao dịch gian lận bị bỏ sót.
-
-## 12. Định hướng mở rộng
-
-Dự án đề xuất một số hướng mở rộng phù hợp với bối cảnh Big Data trong thương mại điện tử:
-
-### 12.1. Streaming Fraud Detection
-
-Trong thực tế, các giao dịch thương mại điện tử phát sinh liên tục. Vì vậy, hệ thống có thể được mở rộng theo hướng xử lý streaming để phát hiện giao dịch đáng ngờ gần thời gian thực.
-
-Hướng triển khai:
-
-* Mô phỏng luồng giao dịch mới.
-* Đọc dữ liệu theo micro-batch.
-* Áp dụng mô hình đã huấn luyện để dự đoán rủi ro gian lận.
-* Gắn cờ cảnh báo cho các giao dịch có xác suất gian lận cao.
-
-### 12.2. Tối ưu hóa hiệu năng phân tán
-
-Dự án có thể mở rộng bằng cách áp dụng các kỹ thuật tối ưu hiệu năng trong Spark:
-
-* Sử dụng `cache()` hoặc `persist()` cho các DataFrame được tái sử dụng nhiều lần.
-* Phân tích kế hoạch thực thi bằng `explain(True)`.
-* Hạn chế chuyển đổi dữ liệu không cần thiết giữa Spark DataFrame và Pandas DataFrame.
-* Đọc dữ liệu trực tiếp từ HDFS để giữ đúng bản chất xử lý phân tán.
-* Tối ưu số partition khi xử lý dữ liệu lớn.
-
-## 13. Cách chạy dự án
-
-### 13.1. Khởi động Hadoop HDFS
-
-```powershell
-start-dfs.cmd
+```bash
+spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.13:SPARK_VERSION src/stream_fraud.py
 ```
 
-Kiểm tra các tiến trình Hadoop:
-
-```powershell
-jps
+```bash
+python src/produce_fraud.py
 ```
 
-Kết quả kỳ vọng có các tiến trình như:
+Consumer mặc định sử dụng `earliest` khi tạo checkpoint mới; dùng checkpoint khác để replay lại. Trigger 5 giây là cấu hình micro-batch, không phải độ trễ đo được. Chỉ load artifact joblib từ nguồn đáng tin cậy và dùng phiên bản thư viện khớp với lúc huấn luyện.
 
-```text
-NameNode
-DataNode
-SecondaryNameNode
-```
+## 6. Hạn chế và hướng phát triển
 
-### 13.2. Tạo thư mục và upload dữ liệu lên HDFS
+- Dữ liệu tổng hợp, chỉ kéo dài khoảng 19 ngày, chưa chứng minh khả năng generalize trên giao dịch thực; tập test V2 được tạo lại từ dataset từng dùng trong V1, không phải một dataset bên ngoài hoàn toàn mới.
+- Kết quả V2 và V1 khác protocol, feature và thư viện; không thể quy kết chênh lệch metric chỉ do leakage.
+- Chưa kiểm chứng throughput, fault tolerance hoặc triển khai cluster nhiều node. Streaming hiện dùng driver-side scoring.
+- Hướng tiếp theo: dữ liệu thật được phép sử dụng, temporal backtesting, calibration, cost-based threshold, monitoring, kiểm chứng tích hợp Kafka/Spark và kiểm thử tải.
 
-```powershell
-hdfs dfs -mkdir -p /final
-hdfs dfs -put fraud_300k_raw_temporal.csv /final/
-hdfs dfs -ls /final
-```
-
-### 13.3. Chạy notebook
-
-Mở Jupyter Notebook hoặc JupyterLab, sau đó chạy lần lượt các file trong thư mục `src`:
-
-```text
-1. chapter2_eda.ipynb
-2. chapter4_spark_sql.ipynb
-3. chapter5_mllib.ipynb
-4. chapter6_streaming_prepare.ipynb
-```
-
-
-## 14. Mục đích sử dụng
-
-Repository này được xây dựng phục vụ mục đích học tập và nghiên cứu trong khuôn khổ môn học **Big Data**.
-
-Dự án không nhằm triển khai trực tiếp trong môi trường production. Để ứng dụng thực tế, cần bổ sung thêm các thành phần như kiểm thử hệ thống, giám sát mô hình, bảo mật dữ liệu, kiểm soát quyền truy cập và đánh giá chi phí vận hành.
-
-## 15. Kết luận
-
-Dự án đã xây dựng một quy trình xử lý dữ liệu lớn cho bài toán phát hiện gian lận giao dịch thương mại điện tử, bao gồm lưu trữ dữ liệu trên HDFS, xử lý bằng Spark, phân tích bằng Spark SQL và huấn luyện mô hình bằng Spark MLlib.
-
-Kết quả cho thấy mô hình có khả năng phân biệt giao dịch gian lận và không gian lận ở mức tương đối tốt thông qua ROC-AUC, đồng thời sử dụng F2-score để phản ánh tốt hơn mục tiêu ưu tiên phát hiện gian lận trong bối cảnh dữ liệu mất cân bằng.
+Đồ án nhóm môn Big Data. Kết quả mô phỏng không đại diện cho hiệu quả phát hiện gian lận của một doanh nghiệp thực tế.
