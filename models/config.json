@@ -1,0 +1,19 @@
+{
+  "model": "Histogram Gradient Boosting",
+  "threshold": 0.6752860850123015,
+  "features": [
+    "Transaction ID",
+    "Transaction Date",
+    "Transaction Amount",
+    "Quantity",
+    "Customer Age",
+    "Account Age Days",
+    "Payment Method",
+    "Product Category",
+    "Device Used",
+    "Shipping Address",
+    "Billing Address"
+  ],
+  "sklearn_version": "1.8.0",
+  "score_semantics": "class-weighted score; not calibrated probability"
+}
