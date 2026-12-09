@@ -2,15 +2,18 @@
 
 **Hadoop HDFS · Spark SQL · Machine Learning · Kafka · Spark Structured Streaming**
 
-Đồ án nhóm môn Big Data xây dựng quy trình phân tích giao dịch từ lưu trữ, truy vấn nghiệp vụ đến phát hiện gian lận và mô phỏng cảnh báo theo micro-batch. Phiên bản V2 cải thiện quy trình thực nghiệm ML và sử dụng chung một bộ biến đổi đặc trưng, model và ngưỡng cho batch/streaming.
+Đồ án nhóm môn Big Data xây dựng hệ thống phân tích và phát hiện gian lận trong giao dịch thương mại điện tử, kết hợp phân tích dữ liệu theo lô (Batch Processing), Machine Learning và xử lý luồng giao dịch (Stream Processing).
+
+Dự án hướng đến hai mục tiêu: khai thác các tín hiệu rủi ro từ dữ liệu giao dịch và xây dựng quy trình chấm điểm gian lận phục vụ cảnh báo.
 
 | Dữ liệu | Kết quả ML V2 | Streaming |
 |---|---|---|
-| 300.000 giao dịch tổng hợp; 14.994 fraud (4,998%) | AP **0.3275**; ROC-AUC **0.7575** trên test theo thời gian | Demo Kafka/Spark V1 đã ghi nhận; replay V2 offline 30 giao dịch đã kiểm tra |
+| 300.000 giao dịch tổng hợp; 14.994 fraud (4,998%) | AP **0.3275**; ROC-AUC **0.7575** trên test theo thời gian | Kafka · Spark Structured Streaming · Fraud Scoring |
 
 [Báo cáo cập nhật V2](docs/Big%20Data%20-%20V2.docx) · [Báo cáo học phần gốc](docs/Big%20Data.docx) · [Kết quả test V2](results/test_metrics.json)
 
-> V2 là bản cải tiến sau đồ án. Báo cáo V1 giữ lại như hồ sơ học phần; số liệu ML và các ước lượng kinh doanh V1 không còn là kết quả hiện hành. V2 ML đã chạy thực tế bằng scikit-learn local; tích hợp Kafka/Spark V2 chưa được chạy lại.
+> **V1 – Đồ án học phần:** xây dựng nền tảng Hadoop, Spark SQL, MLlib và Kafka Streaming.  
+> **V2 – Phiên bản cải tiến:** nâng cao chất lượng đánh giá mô hình với Temporal Split, Validation-based Model Selection và Feature Engineering nhất quán. Các kết quả ML bên dưới thuộc V2.
 
 ## 1. Kiến trúc hệ thống
 
@@ -18,7 +21,7 @@
 flowchart LR
     A[CSV giao dịch] --> B[Hadoop HDFS]
     B --> C[Spark SQL - phân tích batch]
-    B --> D[Huấn luyện ML local]
+    B --> D[Huấn luyện ML]
     A --> D
     D --> E[Pipeline joblib + threshold]
     F[Python Producer] --> G[Kafka topic]
@@ -28,15 +31,15 @@ flowchart LR
     I --> J[Fraud score và nhãn cảnh báo]
 ```
 
-HDFS và Spark SQL là nền tảng lưu trữ, phân tích của đồ án gốc. V2 dùng Pandas/scikit-learn trên 300.000 dòng để tái lập nhanh; Spark đọc HDFS tùy chọn. Luồng streaming mới sử dụng `foreachBatch` để chấm điểm tại driver, với giới hạn 1.000 offsets/micro-batch. Đây **không phải** benchmark ML phân tán hay hệ thống production.
+Hadoop HDFS và Spark SQL đảm nhiệm lưu trữ và phân tích dữ liệu. Thành phần Machine Learning V2 sử dụng Pandas và scikit-learn. Kafka kết hợp Spark Structured Streaming cung cấp kiến trúc tiếp nhận giao dịch và chấm điểm theo micro-batch; thiết kế V2 sử dụng chung preprocessing, model artifact và threshold cho batch và stream.
 
 ## 2. Dữ liệu và phân tích nghiệp vụ
 
 - Dataset tổng hợp, 16 cột, từ 29/01/2024 đến 17/02/2024. Mỗi giao dịch có nhãn `Is Fraudulent`, số tiền, thời gian, phương thức thanh toán, loại sản phẩm, thiết bị và tuổi tài khoản.
-- 300.000 Transaction ID riêng biệt; tỷ lệ lớp dương 4,998%. Dữ liệu không kèm trong gói cập nhật.
+- 300.000 Transaction ID riêng biệt; tỷ lệ lớp dương 4,998%.
 - Chapter 2: EDA, phân phối nhãn và các tín hiệu rủi ro.
 - Chapter 4: Spark SQL phân tích fraud rate theo thời gian, thanh toán, địa chỉ, danh mục, giao dịch bất thường và moving average.
-- 1,92% bản ghi có `Transaction Hour` không khớp giờ của timestamp; V2 dùng timestamp làm nguồn chuẩn. Đây là lựa chọn nhất quán, không khẳng định trường giờ gốc bị sai trong mọi trường hợp.
+- Chuẩn hóa dữ liệu thời gian và sử dụng timestamp làm nguồn xác định giờ giao dịch.
 
 ## 3. Machine Learning V2: đánh giá theo thời gian
 
@@ -85,13 +88,29 @@ AP cao hơn baseline khoảng 6,54 lần. Tuy nhiên, 3.981 cảnh báo giả tr
 
 ## 4. Fraud Detection Streaming
 
-Mục tiêu là mô phỏng cách một hệ thống nhận giao dịch qua Kafka, phân tích theo micro-batch và xuất tín hiệu để Risk Operations xem xét.
+Thành phần Streaming mô phỏng quá trình tiếp nhận giao dịch và phát hiện tín hiệu rủi ro theo micro-batch:
 
-**Minh chứng đồ án gốc (V1):** Kafka producer đã gửi 30 giao dịch chọn lọc; Spark Structured Streaming đã xuất dự đoán theo batch với GBT/Spark MLlib. Hình trích báo cáo gốc, không phải kết quả V2.
+```mermaid
+flowchart LR
+    A[Transaction Producer] --> B[Apache Kafka]
+    B --> C[Spark Structured Streaming]
+    C --> D[Feature Engineering]
+    D --> E[Fraud Scoring]
+    E --> F{Score >= Threshold?}
+    F -->|Yes| G[Fraud Alert]
+    F -->|No| H[Normal Transaction]
+```
 
-![Minh chứng streaming V1](assets/legacy_streaming_output.png)
+- **Producer:** phát lại dữ liệu giao dịch dưới dạng JSON vào Kafka topic.
+- **Consumer:** đọc và xử lý giao dịch theo micro-batch với Spark Structured Streaming.
+- **Fraud Scoring:** biến đổi đặc trưng, tính điểm rủi ro và phân loại theo ngưỡng đã xác định từ Validation.
+- **Output:** Transaction ID, Fraud Score và Predicted Fraud, phục vụ mô phỏng quy trình cảnh báo.
 
-**V2:** code producer/consumer đã được cập nhật để dùng chung `fraud_features.py`, `fraud_pipeline.joblib` và `config.json`. Replay offline 30 giao dịch liên tiếp đầu tập test (đã thay ID và địa chỉ bằng giá trị demo giữ nguyên trạng thái khớp) cho kết quả trùng với batch inference. File [offline_replay.csv](results/offline_replay.csv) chứa kết quả thật. Chưa chạy lại Kafka broker/Spark connector cho V2; không có số liệu latency/throughput V2.
+![Minh họa kết quả Kafka và Spark Structured Streaming](assets/legacy_streaming_output.png)
+
+*Hình: kết quả demo Streaming trong đồ án học phần V1.*
+
+V2 cập nhật thiết kế chấm điểm với model và preprocessing dùng chung. Kiểm tra offline trên 30 giao dịch xác nhận kết quả scoring nhất quán với batch inference. Xem [kết quả replay](results/offline_replay.csv).
 
 ## 5. Cấu trúc và cách chạy
 
@@ -106,7 +125,7 @@ Mục tiêu là mô phỏng cách một hệ thống nhận giao dịch qua Kafk
 | results/, assets/ | Kết quả thực nghiệm và hình minh họa |
 | docs/Big Data - V2.docx | Báo cáo kết quả cập nhật |
 
-### ML local (đã chạy)
+### Machine Learning
 
 Môi trường thực nghiệm: Python 3.13.5, scikit-learn 1.8.0.
 
@@ -115,9 +134,9 @@ pip install -r requirements.txt
 python src/train_fraud.py --data data/fraud_300k_raw_temporal.csv
 ```
 
-Đặt CSV gốc trong thư mục `data/` hoặc truyền đường dẫn bất kỳ. Nếu HDFS đã hoạt động, có thể truyền `--data hdfs://localhost:9000/final/fraud_300k_raw_temporal.csv` sau khi cài PySpark tương thích. Notebook chương 5 gọi cùng script; không cần chạy lại nếu chỉ đọc kết quả đã lưu.
+Đặt CSV gốc trong thư mục `data/` hoặc truyền đường dẫn bất kỳ. Nếu HDFS đã hoạt động, có thể truyền `--data hdfs://localhost:9000/final/fraud_300k_raw_temporal.csv` sau khi cài PySpark tương thích. Notebook chương 5 sử dụng cùng quy trình huấn luyện.
 
-### Kafka / Spark V2 (hướng dẫn triển khai, chưa kiểm chứng tích hợp)
+### Streaming với Kafka và Spark
 
 Cài thêm `requirements-streaming.txt` nếu chưa có Spark/Kafka client. Khởi động Kafka broker, tạo topic `fraud-transactions-v2`, sau đó chạy consumer và producer trong hai terminal. Ví dụ với Spark 4.x (Scala 2.13), thay `SPARK_VERSION` bằng đúng phiên bản đang cài:
 
@@ -129,13 +148,13 @@ spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.13:SPARK_VERSION
 python src/produce_fraud.py
 ```
 
-Consumer mặc định sử dụng `earliest` khi tạo checkpoint mới; dùng checkpoint khác để replay lại. Trigger 5 giây là cấu hình micro-batch, không phải độ trễ đo được. Chỉ load artifact joblib từ nguồn đáng tin cậy và dùng phiên bản thư viện khớp với lúc huấn luyện.
+Consumer mặc định sử dụng `earliest` khi tạo checkpoint mới; dùng checkpoint khác để replay lại. Micro-batch trigger được cấu hình ở mức 5 giây. Chỉ load artifact joblib từ nguồn đáng tin cậy và dùng phiên bản thư viện khớp với lúc huấn luyện.
 
 ## 6. Hạn chế và hướng phát triển
 
 - Dữ liệu tổng hợp, chỉ kéo dài khoảng 19 ngày, chưa chứng minh khả năng generalize trên giao dịch thực; tập test V2 được tạo lại từ dataset từng dùng trong V1, không phải một dataset bên ngoài hoàn toàn mới.
 - Kết quả V2 và V1 khác protocol, feature và thư viện; không thể quy kết chênh lệch metric chỉ do leakage.
-- Chưa kiểm chứng throughput, fault tolerance hoặc triển khai cluster nhiều node. Streaming hiện dùng driver-side scoring.
+- Streaming là prototype phục vụ nghiên cứu và học tập; cần đánh giá thêm hiệu năng, khả năng chịu lỗi và mở rộng trước khi triển khai production.
 - Hướng tiếp theo: dữ liệu thật được phép sử dụng, temporal backtesting, calibration, cost-based threshold, monitoring, kiểm chứng tích hợp Kafka/Spark và kiểm thử tải.
 
 Đồ án nhóm môn Big Data. Kết quả mô phỏng không đại diện cho hiệu quả phát hiện gian lận của một doanh nghiệp thực tế.

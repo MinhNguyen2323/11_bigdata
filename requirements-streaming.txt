@@ -1,0 +1,5 @@
+-r requirements.txt
+# Phiên bản Spark/Scala connector phải khớp môi trường spark-submit.
+# Ví dụ dùng Spark 4.x; nếu đã cài Spark, dùng đúng bản đang có.
+pyspark>=4.0,<5
+kafka-python>=2.2,<3
